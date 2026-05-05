@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+venv/
+env/
+.env
+
+# App Specific (Ignore local uploads)
+uploads/
+*.xlsx
+*.csv
+
+# OS
+.DS_Store
+Thumbs.db

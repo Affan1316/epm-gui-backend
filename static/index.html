@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EPM Process Mining Tool</title>
+<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: 'Segoe UI', Tahoma, sans-serif; background:#f0f2f5; color:#333; }
+header { background:#2c3e50; color:#fff; padding:12px 24px; display:flex; align-items:center; gap:16px; }
+header h1 { font-size:18px; font-weight:600; }
+.status-badge { background:#e74c3c; padding:3px 10px; border-radius:12px; font-size:12px; }
+.status-badge.ready { background:#27ae60; }
+
+.container { max-width:1100px; margin:20px auto; padding:0 16px; }
+
+/* Tabs */
+.tabs { display:flex; gap:4px; margin-bottom:16px; flex-wrap:wrap; }
+.tab { padding:8px 16px; background:#ddd; border:none; cursor:pointer; border-radius:6px 6px 0 0; font-size:13px; }
+.tab.active { background:#fff; font-weight:600; border-bottom:2px solid #2c3e50; }
+.tab:disabled { opacity:0.4; cursor:not-allowed; }
+
+/* Panel */
+.panel { background:#fff; border-radius:0 8px 8px 8px; padding:20px; box-shadow:0 1px 4px rgba(0,0,0,.1); display:none; }
+.panel.active { display:block; }
+
+/* Upload area */
+.upload-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin-bottom:16px; }
+.upload-box { border:2px dashed #aaa; border-radius:8px; padding:16px; text-align:center; }
+.upload-box label { display:block; font-weight:600; margin-bottom:6px; font-size:13px; }
+.upload-box input { font-size:12px; }
+.upload-box.has-file { border-color:#27ae60; background:#f0fff4; }
+
+button.primary { background:#2c3e50; color:#fff; border:none; padding:10px 24px; border-radius:6px; cursor:pointer; font-size:14px; }
+button.primary:hover { background:#34495e; }
+button.primary:disabled { opacity:0.5; cursor:not-allowed; }
+
+/* Stats cards */
+.stats-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; margin:16px 0; }
+.stat-card { background:#f8f9fa; border-radius:6px; padding:12px; text-align:center; }
+.stat-card .value { font-size:22px; font-weight:700; color:#2c3e50; }
+.stat-card .label { font-size:11px; color:#666; margin-top:4px; }
+
+/* Tables */
+table { width:100%; border-collapse:collapse; margin:12px 0; font-size:13px; }
+th, td { padding:8px 10px; text-align:left; border-bottom:1px solid #eee; }
+th { background:#f8f9fa; font-weight:600; }
+tr:hover { background:#f0f2f5; }
+
+/* Graph */
+#dfg-graph { width:100%; height:450px; border:1px solid #ddd; border-radius:6px; margin:12px 0; }
+
+/* Controls row */
+.controls { display:flex; gap:16px; align-items:center; margin:12px 0; flex-wrap:wrap; }
+.controls label { font-size:13px; font-weight:600; }
+.controls input[type=range] { width:200px; }
+
+/* Sections */
+h3 { margin:16px 0 8px; font-size:15px; color:#2c3e50; border-bottom:1px solid #eee; padding-bottom:4px; }
+.result-box { background:#f8f9fa; border-radius:6px; padding:14px; margin:10px 0; font-size:13px; }
+.result-box.warn { background:#fff3cd; border-left:4px solid #ffc107; }
+.result-box.info { background:#d1ecf1; border-left:4px solid #17a2b8; }
+.result-box.success { background:#d4edda; border-left:4px solid #28a745; }
+
+.loading { text-align:center; padding:30px; color:#888; font-style:italic; }
+#output { white-space:pre-wrap; font-family:monospace; font-size:12px; background:#f8f9fa; padding:12px; border-radius:6px; max-height:400px; overflow-y:auto; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>EPM Process Mining Tool</h1>
+  <span class="status-badge" id="statusBadge">No Data</span>
+</header>
+
+<div class="container">
+  <div class="tabs">
+    <button class="tab active" onclick="showTab(0)">Phase 1: Ingest</button>
+    <button class="tab" onclick="showTab(1)" id="tab1" disabled>Phase 2: Explore</button>
+    <button class="tab" onclick="showTab(2)" id="tab2" disabled>Phase 3: Discovery</button>
+    <button class="tab" onclick="showTab(3)" id="tab3" disabled>Phase 4: Conformance</button>
+    <button class="tab" onclick="showTab(4)" id="tab4" disabled>Phase 5: Performance</button>
+    <button class="tab" onclick="showTab(5)" id="tab5" disabled>Phase 6: Prediction</button>
+  </div>
+
+  <!-- PHASE 1 -->
+  <div class="panel active" id="panel0">
+    <h3>Phase 1 — Data Ingestion & Pre-Processing</h3>
+    <p style="font-size:13px;color:#666;margin-bottom:12px;">Upload the three Excel files. The engine will sort, join, compute AchievingGroup (median split), and apply Run-Length Encoding.</p>
+    <div class="upload-grid">
+      <div class="upload-box" id="box-events">
+        <label>Events.xlsx</label>
+        <input type="file" id="f-events" accept=".xlsx,.xls,.csv" onchange="markFile(this,'box-events')">
+      </div>
+      <div class="upload-box" id="box-demo">
+        <label>Demographics.xlsx</label>
+        <input type="file" id="f-demo" accept=".xlsx,.xls,.csv" onchange="markFile(this,'box-demo')">
+      </div>
+      <div class="upload-box" id="box-results">
+        <label>Results.xlsx</label>
+        <input type="file" id="f-results" accept=".xlsx,.xls,.csv" onchange="markFile(this,'box-results')">
+      </div>
+    </div>
+    <button class="primary" id="btnIngest" onclick="runPhase1()">Run Phase 1</button>
+    <div id="phase1-output"></div>
+  </div>
+
+  <!-- PHASE 2 -->
+  <div class="panel" id="panel1">
+    <h3>Phase 2 — Exploratory Log Analysis</h3>
+    <button class="primary" onclick="runPhase2()">Load Metrics & Variants</button>
+    <div id="phase2-output"></div>
+  </div>
+
+  <!-- PHASE 3 -->
+  <div class="panel" id="panel2">
+    <h3>Phase 3 — Process Discovery (DFG)</h3>
+    <div class="controls">
+      <label>Volume Threshold: <span id="threshVal">85%</span></label>
+      <input type="range" min="50" max="100" value="85" id="dfgThresh" oninput="document.getElementById('threshVal').textContent=this.value+'%'">
+      <button class="primary" onclick="runDFG()">Build DFG</button>
+      <button class="primary" onclick="runSegmented()">Segmented Discovery</button>
+    </div>
+    <div id="dfg-graph"></div>
+    <div id="phase3-output"></div>
+  </div>
+
+  <!-- PHASE 4 -->
+  <div class="panel" id="panel3">
+    <h3>Phase 4 — Declarative Conformance Checking</h3>
+    <p style="font-size:13px;color:#666;margin-bottom:12px;">80/20 stratified train-test split. C2 threshold derived from training High Achievers only (Q75).</p>
+    <button class="primary" onclick="runConformance()">Run Conformance</button>
+    <div id="phase4-output"></div>
+  </div>
+
+  <!-- PHASE 5 -->
+  <div class="panel" id="panel4">
+    <h3>Phase 5 — Performance & Organisational Analysis</h3>
+    <button class="primary" onclick="runPerformance()">Run Analysis</button>
+    <div id="phase5-output"></div>
+  </div>
+
+  <!-- PHASE 6 -->
+  <div class="panel" id="panel5">
+    <h3>Phase 6 — Predictive Operational Support</h3>
+    <div class="controls">
+      <label>Prediction Window: <span id="daysVal">14</span> days</label>
+      <input type="range" min="7" max="42" value="14" id="predDays" oninput="document.getElementById('daysVal').textContent=this.value">
+      <button class="primary" onclick="runPrediction()">Train Model</button>
+    </div>
+    <div id="phase6-output"></div>
+  </div>
+</div>
+
+<script>
+const API = '';
+
+function showTab(i) {
+  document.querySelectorAll('.tab').forEach((t,j) => t.classList.toggle('active', j===i));
+  document.querySelectorAll('.panel').forEach((p,j) => p.classList.toggle('active', j===i));
+}
+function enableTabs() {
+  for(let i=1;i<=5;i++) document.getElementById('tab'+i).disabled = false;
+  const b = document.getElementById('statusBadge');
+  b.textContent = 'Data Ready';
+  b.classList.add('ready');
+}
+function markFile(inp, boxId) {
+  document.getElementById(boxId).classList.toggle('has-file', inp.files.length > 0);
+}
+function loading(id) { document.getElementById(id).innerHTML = '<div class="loading">Processing... please wait</div>'; }
+
+function statsCards(obj) {
+  return '<div class="stats-grid">' +
+    Object.entries(obj).map(([k,v]) =>
+      `<div class="stat-card"><div class="value">${v}</div><div class="label">${k.replace(/_/g,' ')}</div></div>`
+    ).join('') + '</div>';
+}
+
+function makeTable(rows, cols) {
+  if(!rows || !rows.length) return '<p>No data</p>';
+  let h = '<table><tr>' + cols.map(c=>`<th>${c}</th>`).join('') + '</tr>';
+  rows.forEach(r => { h += '<tr>' + cols.map(c=>`<td>${r[c]!=null?r[c]:''}</td>`).join('') + '</tr>'; });
+  return h + '</table>';
+}
+
+// ── Phase 1 ──
+async function runPhase1() {
+  const fe = document.getElementById('f-events').files[0];
+  const fd = document.getElementById('f-demo').files[0];
+  const fr = document.getElementById('f-results').files[0];
+  if(!fe||!fd||!fr) { alert('Please select all 3 files'); return; }
+
+  loading('phase1-output');
+  document.getElementById('btnIngest').disabled = true;
+
+  const form = new FormData();
+  form.append('events', fe);
+  form.append('demographics', fd);
+  form.append('results', fr);
+
+  try {
+    const res = await fetch(API+'/api/phase1/ingest', {method:'POST', body:form});
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.detail||'Error');
+
+    const s = data.stats;
+    document.getElementById('phase1-output').innerHTML =
+      '<div class="result-box success"><strong>✓ Phase 1 Complete</strong></div>' +
+      statsCards({
+        'Total Events (Raw)': s.total_events_raw,
+        'After RLE': s.total_events_compressed,
+        'Reduction': s.reduction_pct+'%',
+        'Students': s.n_cases,
+        'Activities': s.n_activities,
+        'Avg Trace (Raw)': s.avg_trace_raw,
+        'Avg Trace (RLE)': s.avg_trace_compressed,
+        'Median Grade': s.median_grade,
+        'High Achievers': s.high_achievers,
+        'Low Achievers': s.low_achievers,
+      }) +
+      '<div class="result-box info">Activities: ' + s.activities.join(', ') + '</div>';
+    enableTabs();
+  } catch(e) {
+    document.getElementById('phase1-output').innerHTML = '<div class="result-box warn">Error: '+e.message+'</div>';
+  }
+  document.getElementById('btnIngest').disabled = false;
+}
+
+// ── Phase 2 ──
+async function runPhase2() {
+  loading('phase2-output');
+  try {
+    const [mRes, vRes] = await Promise.all([
+      fetch(API+'/api/phase2/metrics'), fetch(API+'/api/phase2/variants')
+    ]);
+    const metrics = await mRes.json();
+    const variants = await vRes.json();
+
+    let html = '<h3>Log Metrics</h3>' + statsCards({
+      'Cases': metrics.n_cases, 'Events': metrics.n_events,
+      'Activities': metrics.n_activities, 'Avg Trace': metrics.avg_trace_length,
+      'Avg Duration': metrics.avg_duration_days+' days',
+    });
+
+    html += '<h3>Start Activities</h3>' + makeTable(
+      Object.entries(metrics.start_activities).map(([a,c])=>({activity:a,count:c})),
+      ['activity','count']
+    );
+    html += '<h3>End Activities</h3>' + makeTable(
+      Object.entries(metrics.end_activities).map(([a,c])=>({activity:a,count:c})),
+      ['activity','count']
+    );
+    html += '<h3>Variant Analysis</h3>' + statsCards({
+      'Unique Variants': variants.n_unique_variants,
+      'Total Cases': variants.n_total_cases,
+      'Standardisation': variants.standardisation_pct+'%',
+    });
+    html += '<h3>Top 5-Step Prefixes</h3>' + makeTable(variants.top_prefixes, ['prefix','count','pct']);
+
+    document.getElementById('phase2-output').innerHTML = html;
+  } catch(e) {
+    document.getElementById('phase2-output').innerHTML = '<div class="result-box warn">Error: '+e.message+'</div>';
+  }
+}
+
+// ── Phase 3: DFG ──
+async function runDFG() {
+  loading('phase3-output');
+  const thresh = document.getElementById('dfgThresh').value / 100;
+  try {
+    const res = await fetch(API+'/api/phase3/dfg?threshold='+thresh);
+    const data = await res.json();
+
+    // Build vis-network graph
+    const nodeSet = new Set();
+    data.filtered_edges.forEach(e => { nodeSet.add(e.source); nodeSet.add(e.target); });
+    const nf = data.node_frequencies;
+    const maxFreq = Math.max(...Object.values(nf));
+
+    const nodes = [...nodeSet].map(n => ({
+      id: n, label: n+'\n('+nf[n]+')',
+      size: 15 + (nf[n]/maxFreq)*35,
+      color: n==='Course_view' ? '#e74c3c' : '#3498db',
+      font: {size:12, color:'#333'},
+    }));
+
+    const maxEdge = Math.max(...data.filtered_edges.map(e=>e.count));
+    const edges = data.filtered_edges.map(e => ({
+      from: e.source, to: e.target,
+      label: String(e.count),
+      width: 1 + (e.count/maxEdge)*6,
+      arrows: 'to', font:{size:10},
+      color: {color:'#888'},
+    }));
+
+    new vis.Network(
+      document.getElementById('dfg-graph'),
+      {nodes: new vis.DataSet(nodes), edges: new vis.DataSet(edges)},
+      {physics:{stabilization:{iterations:200}}, interaction:{zoomView:true}}
+    );
+
+    document.getElementById('phase3-output').innerHTML =
+      statsCards({
+        'Total Edges': data.total_edges_before,
+        'After Filter': data.edges_retained,
+        'Reduction': data.reduction_pct+'%',
+        'Volume Retained': data.volume_retained_pct+'%',
+      });
+  } catch(e) {
+    document.getElementById('phase3-output').innerHTML = '<div class="result-box warn">Error: '+e.message+'</div>';
+  }
+}
+
+async function runSegmented() {
+  loading('phase3-output');
+  try {
+    const res = await fetch(API+'/api/phase3/segmented');
+    const data = await res.json();
+    let html = '<div class="result-box info">Relative frequency threshold: '+data.threshold_pct+'%</div>';
+    html += statsCards({
+      'Shared Edges': data.shared_edges,
+      'Unique to High': data.unique_to_high.length,
+      'Unique to Low': data.unique_to_low.length,
+      'High Volume': data.high_achievers.total_volume,
+      'Low Volume': data.low_achievers.total_volume,
+    });
+    if(data.unique_to_high.length)
+      html += '<h3>Unique to High Achievers</h3>' + makeTable(data.unique_to_high, ['source','target']);
+    if(data.unique_to_low.length)
+      html += '<h3>Unique to Low Achievers</h3>' + makeTable(data.unique_to_low, ['source','target']);
+    html += '<h3>High Achiever Edges</h3>' + makeTable(data.high_achievers.edges, ['source','target','count','pct']);
+    html += '<h3>Low Achiever Edges</h3>' + makeTable(data.low_achievers.edges, ['source','target','count','pct']);
+    document.getElementById('phase3-output').innerHTML = html;
+  } catch(e) {
+    document.getElementById('phase3-output').innerHTML = '<div class="result-box warn">Error: '+e.message+'</div>';
+  }
+}
+
+// ── Phase 4 ──
+async function runConformance() {
+  loading('phase4-output');
+  try {
+    const res = await fetch(API+'/api/phase4/conformance');
+    const data = await res.json();
+
+    let html = statsCards({
+      'Train Set': data.split.train_users+' students',
+      'Test Set': data.split.test_users+' students',
+      'C2 Threshold': data.c2_threshold,
+    });
+
+    html += '<h3>Group Fitness (Test Set)</h3><table><tr><th>Group</th><th>C1 Start</th><th>C2 Hub</th><th>C4 End</th><th>Fitness</th></tr>';
+    for(const [g,r] of Object.entries(data.group_results)) {
+      html += `<tr><td>${g}</td><td>${r.c1_start_pct}%</td><td>${r.c2_hub_pct}%</td><td>${r.c4_end_pct}%</td><td><strong>${r.fitness_pct}%</strong></td></tr>`;
+    }
+    html += '</table>';
+
+    const mw = data.mann_whitney;
+    const cls = mw.significant ? 'warn' : 'success';
+    html += `<div class="result-box ${cls}">
+      <strong>Mann-Whitney U Test:</strong> U=${mw.u_statistic}, p=${mw.p_value}<br>
+      <strong>Conclusion:</strong> ${data.conclusion}
+    </div>`;
+
+    html += '<h3>Individual Results</h3>' + makeTable(data.individual_results, ['user','group','c1','c2','c4','fitness']);
+    document.getElementById('phase4-output').innerHTML = html;
+  } catch(e) {
+    document.getElementById('phase4-output').innerHTML = '<div class="result-box warn">Error: '+e.message+'</div>';
+  }
+}
+
+// ── Phase 5 ──
+async function runPerformance() {
+  loading('phase5-output');
+  try {
+    const [tRes, dRes] = await Promise.all([
+      fetch(API+'/api/phase5/temporal'), fetch(API+'/api/phase5/demographics')
+    ]);
+    const temporal = await tRes.json();
+    const demo = await dRes.json();
+
+    let html = '<h3>Temporal Bottleneck (Instructions → Assignment)</h3>';
+    for(const [g,s] of Object.entries(temporal.group_summary)) {
+      html += `<div class="result-box"><strong>${g}</strong>: Mean gap = ${s.mean_gap_days} days, Median = ${s.median_gap_days} days (n=${s.n_students})</div>`;
+    }
+
+    for(const [dim, rows] of Object.entries(demo)) {
+      html += '<h3>'+dim+'</h3>' + makeTable(rows, ['group','n_students','total_events','avg_events']);
+    }
+    document.getElementById('phase5-output').innerHTML = html;
+  } catch(e) {
+    document.getElementById('phase5-output').innerHTML = '<div class="result-box warn">Error: '+e.message+'</div>';
+  }
+}
+
+// ── Phase 6 ──
+async function runPrediction() {
+  loading('phase6-output');
+  const days = document.getElementById('predDays').value;
+  try {
+    const res = await fetch(API+'/api/phase6/predict?days='+days);
+    const data = await res.json();
+
+    let html = statsCards({
+      'Window': data.window_days+' days',
+      'Students': data.n_students,
+      'Accuracy': data.metrics.accuracy+'%',
+      'Precision': data.metrics.precision_at_risk+'%',
+      'Recall': data.metrics.recall_at_risk+'%',
+      'At-Risk': data.at_risk_count,
+      'On-Track': data.on_track_count,
+    });
+
+    html += `<div class="result-box info"><strong>Model:</strong> ${data.model}<br><strong>Validation:</strong> ${data.validation}</div>`;
+
+    html += '<h3>Feature Importances</h3>' + makeTable(
+      Object.entries(data.feature_importances).map(([f,v])=>({feature:f,importance:v})).sort((a,b)=>b.importance-a.importance),
+      ['feature','importance']
+    );
+
+    html += '<h3>Student Roster</h3>' + makeTable(data.roster, ['user','actual_group','predicted','correct','total_events','active_days']);
+    document.getElementById('phase6-output').innerHTML = html;
+  } catch(e) {
+    document.getElementById('phase6-output').innerHTML = '<div class="result-box warn">Error: '+e.message+'</div>';
+  }
+}
+</script>
+</body>
+</html>
